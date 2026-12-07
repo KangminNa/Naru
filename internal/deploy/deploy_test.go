@@ -961,3 +961,27 @@ func TestComposeDeploysTheWholeFileAndWaitsForTheAddressedService(t *testing.T) 
 		t.Fatal("the work folder goes")
 	}
 }
+
+// compose 파일이 하위 폴더에 있으면 .env도 그 옆에 둔다 — docker compose는 -f로 준 파일의 폴더에서 .env를 읽는다.
+func TestComposeEnvSitsBesideASubfolderComposeFile(t *testing.T) {
+	r := newRig(t)
+	r.compose.services = []string{"web"}
+	r.git.files = map[string]string{"moida_web/docker-compose.yml": "services: {}", "README.md": "r"}
+	id := r.create(model.NewService{Name: name("keyring"), Kind: model.KindCompose, Source: "https://github.com/me/keyring", Branch: "main", ComposeFile: "moida_web/docker-compose.yml"}, "")
+	ef, _ := model.ParseEnvFile("POSTGRES_PASSWORD=pw\n")
+	store.NewSecrets(r.db).Set(ctx, id, model.ServiceSecrets{EnvFile: ef})
+	dn, _ := model.ParseDomainName("keyring.example.com")
+	store.NewDomains(r.db).Add(ctx, id, model.DomainInput{Domain: dn, HTTPS: true, Target: model.DomainTarget{Service: "web", Port: 3000}})
+
+	dep := r.deploy(id)
+	if dep.Status != model.DeploySuccess || !strings.Contains(dep.Log, "moida_web/.env에 써요") || strings.Contains(dep.Log, "pw") {
+		t.Fatalf("%+v\n%s", dep, dep.Log)
+	}
+	dir := r.projects.Dir(r.get(id).Name)
+	if b, err := os.ReadFile(filepath.Join(dir, "moida_web", ".env")); err != nil || string(b) != "POSTGRES_PASSWORD=pw\n" {
+		t.Fatalf("the .env is beside the compose file: %q %v", b, err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".env")); !os.IsNotExist(err) {
+		t.Fatal("not at the top, where compose -f moida_web/… would not read it")
+	}
+}

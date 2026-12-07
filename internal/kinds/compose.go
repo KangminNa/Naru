@@ -3,6 +3,7 @@ package kinds
 import (
 	"context"
 	"fmt"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -42,11 +43,16 @@ func checkout(ctx context.Context, t Tools, s model.Service, commit string, log 
 		return c, err
 	}
 	fmt.Fprintf(log, "%s %s\n", model.Deployment{Commit: c.Hash}.ShortCommit(), c.Message)
-	if !secrets.EnvFile.IsZero() {
-		n := secrets.EnvFile.Lines()
-		fmt.Fprintf(log, ".env 파일 %d줄을 작업 폴더에 써요 (권한 600) / writing the .env file (%d lines)\n", n, n)
+	// .env는 compose 파일 옆에 — docker compose가 그 폴더에서 읽는다
+	envAt, err := model.ParseFolderPath(path.Dir(s.ComposeFile))
+	if err != nil {
+		return c, err
 	}
-	if _, err := t.Projects.Promote(s.Name, fresh, secrets.EnvFile.Bytes(), c); err != nil {
+	if !secrets.EnvFile.IsZero() {
+		n, at := secrets.EnvFile.Lines(), path.Join(envAt.String(), ".env")
+		fmt.Fprintf(log, ".env 파일 %d줄을 %s에 써요 (권한 600) / writing the .env file (%d lines) to %s\n", n, at, n, at)
+	}
+	if _, err := t.Projects.Promote(s.Name, fresh, secrets.EnvFile.Bytes(), envAt, c); err != nil {
 		return c, err
 	}
 	return c, nil

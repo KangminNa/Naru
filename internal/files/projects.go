@@ -50,16 +50,22 @@ func (p ProjectFolderSet) Fresh(s model.ServiceName) (string, error) {
 //   - 지난번에 저장소에서 왔는데 이번에 없는 파일은 지운다 (.naru-files 목록으로 안다)
 //   - 그 밖의 것 — 컨테이너가 상대 경로 볼륨(./docker-data:/var/mail)으로 쓴 데이터 — 은 건드리지 않는다
 //
-// .env(600)와 커밋 표시도 쓴다. .env 칸이 비면 Naru가 썼던 .env는 지워진다 (저장소에 .env가 있으면 그것).
-// 중간에 멈추면 일부만 바뀐 채로 남는다 — 다음 배포가 다시 맞춘다.
-func (p ProjectFolderSet) Promote(s model.ServiceName, fresh string, env []byte, c model.Commit) (string, error) {
+// .env(600)는 envAt 폴더에 쓴다 — compose 파일이 있는 폴더. docker compose는 -f로 준 파일의 폴더에서
+// .env를 읽고, env_file: .env도 그 폴더 기준이다. .env는 저장소 파일처럼 목록에 오르므로, 칸이 비거나
+// envAt이 바뀌면 Naru가 전에 썼던 .env는 지워진다 (저장소에 .env가 있으면 그것).
+// 커밋 표시도 쓴다. 중간에 멈추면 일부만 바뀐 채로 남는다 — 다음 배포가 다시 맞춘다.
+func (p ProjectFolderSet) Promote(s model.ServiceName, fresh string, env []byte, envAt model.FolderPath, c model.Commit) (string, error) {
 	if !strings.HasPrefix(filepath.Clean(fresh), filepath.Clean(p.root)+string(filepath.Separator)) {
 		return "", errors.New("compose: folder outside the projects")
 	}
 	defer os.RemoveAll(fresh)
 	os.RemoveAll(filepath.Join(fresh, ".git")) // 코드만 둔다 — 토큰이 남을 곳도 없다
 	if len(env) > 0 {
-		if err := os.WriteFile(filepath.Join(fresh, ".env"), env, 0o600); err != nil {
+		at, err := envFolder(fresh, envAt)
+		if err != nil {
+			return "", err
+		}
+		if err := os.WriteFile(filepath.Join(at, ".env"), env, 0o600); err != nil {
 			return "", err
 		}
 	}
@@ -120,6 +126,30 @@ func (p ProjectFolderSet) Promote(s model.ServiceName, fresh string, env []byte,
 		return "", err
 	}
 	return dir, nil
+}
+
+// envFolder는 받은 코드 안의 envAt 폴더다. 없으면 만든다. 저장소의 링크를 거쳐 밖으로 나가는 길이면 실패한다
+// (WalkDir은 링크를 따라 들어가지 않으니, 링크 너머에 쓴 .env는 작업 폴더에도 오지 않고 밖에만 남는다).
+func envFolder(fresh string, envAt model.FolderPath) (string, error) {
+	at := fresh
+	if envAt.String() == "" {
+		return at, nil
+	}
+	for _, part := range strings.Split(envAt.String(), "/") {
+		at = filepath.Join(at, part)
+		info, err := os.Lstat(at)
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			if err := os.Mkdir(at, 0o700); err != nil {
+				return "", err
+			}
+		case err != nil:
+			return "", err
+		case !info.IsDir():
+			return "", fmt.Errorf("compose: .env folder %q is not a folder in the repository", envAt.String())
+		}
+	}
+	return at, nil
 }
 
 // placeDir은 폴더를 만든다. 그 자리에 파일·링크가 있으면 저장소가 이긴다.

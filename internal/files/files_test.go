@@ -329,7 +329,7 @@ func TestProjectFoldersUpdateInPlaceAndKeepData(t *testing.T) {
 		}
 		files[".git/config"] = "[remote]"
 		write(t, fresh, files)
-		dir, err := p.Promote(shop, fresh, []byte(env), model.Commit{Hash: commit})
+		dir, err := p.Promote(shop, fresh, []byte(env), model.FolderPath{}, model.Commit{Hash: commit})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -397,7 +397,7 @@ func TestProjectFoldersUpdateInPlaceAndKeepData(t *testing.T) {
 	if stale, _ := filepath.Glob(filepath.Join(root, ".shop-stale")); len(stale) != 0 || len(left) != 0 {
 		t.Fatalf("leftovers are cleared: %v %v", left, stale)
 	}
-	if _, err := p.Promote(shop, "/tmp/elsewhere", nil, model.Commit{}); err == nil {
+	if _, err := p.Promote(shop, "/tmp/elsewhere", nil, model.FolderPath{}, model.Commit{}); err == nil {
 		t.Fatal("only folders it made")
 	}
 
@@ -416,7 +416,7 @@ func TestProjectFoldersUpdateInPlaceAndKeepData(t *testing.T) {
 	tiny, _ := model.ParseServiceName("tiny")
 	fresh, _ := p.Fresh(tiny)
 	write(t, fresh, map[string]string{"compose.yml": "x", "a/b.txt": "y"})
-	tdir, _ := p.Promote(tiny, fresh, nil, model.Commit{Hash: "fff666"})
+	tdir, _ := p.Promote(tiny, fresh, nil, model.FolderPath{}, model.Commit{Hash: "fff666"})
 	p.Remove(tiny)
 	if _, err := os.Stat(tdir); !os.IsNotExist(err) {
 		t.Fatal("an empty folder goes")
@@ -436,7 +436,7 @@ func TestProjectFoldersStayInside(t *testing.T) {
 	fresh, _ := p.Fresh(shop)
 	write(t, fresh, map[string]string{"compose.yml": "x"})
 	os.Symlink("compose.yml", filepath.Join(fresh, "docker-compose.yml"))
-	dir, err := p.Promote(shop, fresh, nil, model.Commit{Hash: "aaa111"})
+	dir, err := p.Promote(shop, fresh, nil, model.FolderPath{}, model.Commit{Hash: "aaa111"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -450,5 +450,63 @@ func TestProjectFoldersStayInside(t *testing.T) {
 	p.Remove(shop)
 	if _, err := os.Stat(outside); err != nil {
 		t.Fatal("nothing outside the work folder is touched")
+	}
+}
+
+// .env는 compose 파일 옆에 둔다 — docker compose는 -f로 준 파일의 폴더에서 .env를 읽는다.
+func TestProjectFoldersEnvBesideComposeFile(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "compose")
+	p := NewProjectFolders(root)
+	shop, _ := model.ParseServiceName("shop")
+	web, _ := model.ParseFolderPath("moida_web")
+	top := model.FolderPath{}
+	deploy := func(env string, at model.FolderPath) (string, error) {
+		t.Helper()
+		fresh, err := p.Fresh(shop)
+		if err != nil {
+			t.Fatal(err)
+		}
+		write(t, fresh, map[string]string{"moida_web/docker-compose.yml": "services: {}", "README.md": "r"})
+		return p.Promote(shop, fresh, []byte(env), at, model.Commit{Hash: "aaa111"})
+	}
+	read := func(dir, name string) string { b, _ := os.ReadFile(filepath.Join(dir, name)); return string(b) }
+	gone := func(dir, name string) bool { _, err := os.Lstat(filepath.Join(dir, name)); return os.IsNotExist(err) }
+
+	dir, err := deploy("POSTGRES_PASSWORD=x\n", web)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if read(dir, "moida_web/.env") != "POSTGRES_PASSWORD=x\n" || !gone(dir, ".env") {
+		t.Fatal("the .env sits beside the compose file, not at the top")
+	}
+	if info, _ := os.Stat(filepath.Join(dir, "moida_web/.env")); info.Mode().Perm() != 0o600 {
+		t.Fatal(".env is private")
+	}
+
+	// compose 파일을 맨 위로 옮기면 — 전에 쓴 .env는 지워지고 새 자리에 쓴다
+	if _, err := deploy("K=1\n", top); err != nil {
+		t.Fatal(err)
+	}
+	if read(dir, ".env") != "K=1\n" || !gone(dir, "moida_web/.env") {
+		t.Fatal("moving the compose file moves the .env — no stale copy left")
+	}
+
+	// 아직 없는 폴더면 만든다 (compose 파일 경로를 잘못 적었으면 build가 알려 준다)
+	missing, _ := model.ParseFolderPath("not/yet")
+	if _, err := deploy("K=2\n", missing); err != nil || read(dir, "not/yet/.env") != "K=2\n" {
+		t.Fatalf("a missing folder is made: %v", err)
+	}
+
+	// 저장소의 링크를 거쳐 밖으로는 쓰지 않는다
+	outside := t.TempDir()
+	fresh, _ := p.Fresh(shop)
+	write(t, fresh, map[string]string{"compose.yml": "x"})
+	os.Symlink(outside, filepath.Join(fresh, "link"))
+	via, _ := model.ParseFolderPath("link")
+	if _, err := p.Promote(shop, fresh, []byte("SECRET=1\n"), via, model.Commit{}); err == nil {
+		t.Fatal("a linked .env folder is refused")
+	}
+	if _, err := os.Stat(filepath.Join(outside, ".env")); err == nil {
+		t.Fatal("nothing is written outside")
 	}
 }

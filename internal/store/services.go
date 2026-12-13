@@ -26,13 +26,15 @@ func scanService(row interface{ Scan(...any) error }) (model.Service, error) {
 		name, kind, hookRes  string
 		port                 int
 		alias, inst, release string
+		composeFiles         string
 	)
 	err := row.Scan(&id, &name, &kind, &s.Source, &s.Branch, &s.BuildPath, &s.Folder, &s.External, &port, &s.AutoDeploy,
-		&alias, &inst, &release, &s.Live.Stopped, &hookAt, &hookRes, &created, &s.Networks, &takesOver, &s.BuildTarget, &s.ComposeFile, &s.ComposeProject)
+		&alias, &inst, &release, &s.Live.Stopped, &hookAt, &hookRes, &created, &s.Networks, &takesOver, &s.BuildTarget, &composeFiles, &s.ComposeProject)
 	if err != nil {
 		return s, err
 	}
 	s.TakesOver = model.ServiceID(takesOver)
+	s.ComposeFiles = model.StoredComposeFiles(composeFiles)
 	s.ID, s.Kind, s.Port = model.ServiceID(id), model.KindName(kind), model.Port(port)
 	s.Name, _ = model.ParseServiceName(name)
 	s.Live.Alias, s.Live.Instance, s.Live.Release, s.Live.Port = alias, inst, release, model.Port(port)
@@ -128,7 +130,7 @@ func (r Services) Create(ctx context.Context, s model.NewService) (model.Service
 	}
 	res, err := r.db.sql.ExecContext(ctx, `INSERT INTO services (id, name, kind, source, branch, build_path, folder, upstream, port, auto_deploy, container, networks, takes_over, build_target, compose_file, compose_project)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		id, s.Name.String(), string(s.Kind), s.Source, s.Branch, s.BuildPath, s.Folder, s.External, int(s.Port), s.AutoDeploy, s.Alias, s.Networks, int64(s.TakesOver), s.BuildTarget, s.ComposeFile, s.ComposeProject)
+		id, s.Name.String(), string(s.Kind), s.Source, s.Branch, s.BuildPath, s.Folder, s.External, int(s.Port), s.AutoDeploy, s.Alias, s.Networks, int64(s.TakesOver), s.BuildTarget, s.ComposeFiles.String(), s.ComposeProject)
 	if err != nil {
 		return 0, err
 	}
@@ -138,7 +140,7 @@ func (r Services) Create(ctx context.Context, s model.NewService) (model.Service
 
 func (r Services) Update(ctx context.Context, id model.ServiceID, s model.ServiceSettings) error {
 	res, err := r.db.sql.ExecContext(ctx, `UPDATE services SET source = ?, branch = ?, build_path = ?, folder = ?, upstream = ?, port = ?, auto_deploy = ?, networks = ?, build_target = ?, compose_file = ? WHERE id = ?`,
-		s.Source, s.Branch, s.BuildPath, s.Folder, s.External, int(s.Port), s.AutoDeploy, s.Networks, s.BuildTarget, s.ComposeFile, int64(id))
+		s.Source, s.Branch, s.BuildPath, s.Folder, s.External, int(s.Port), s.AutoDeploy, s.Networks, s.BuildTarget, s.ComposeFiles.String(), int64(id))
 	if err != nil {
 		return err
 	}

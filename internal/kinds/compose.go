@@ -19,7 +19,7 @@ import (
 
 // project는 그 서비스의 compose 프로젝트다.
 func project(t Tools, s model.Service) model.ComposeProject {
-	return model.ComposeProject{Name: s.Project(), Dir: t.Projects.Dir(s.Name), File: s.ComposeFile}
+	return model.ComposeProject{Name: s.Project(), Dir: t.Projects.Dir(s.Name), Files: s.ComposeFiles.Paths()}
 }
 
 // checkout은 작업 폴더에 코드를 받고(커밋을 정하면 그 커밋) .env 파일을 쓴다.
@@ -44,10 +44,11 @@ func checkout(ctx context.Context, t Tools, s model.Service, commit string, log 
 	}
 	fmt.Fprintf(log, "%s %s\n", model.Deployment{Commit: c.Hash}.ShortCommit(), c.Message)
 	// .env는 compose 파일 옆에 — docker compose가 그 폴더에서 읽는다
-	envAt, err := model.ParseFolderPath(path.Dir(s.ComposeFile))
-	if err != nil {
-		return c, err
+	if files := s.ComposeFiles.Paths(); len(files) > 1 {
+		list := strings.Join(files, ", ")
+		fmt.Fprintf(log, "compose 파일 %d개를 이 순서로 써요: %s / using %d compose files in this order: %s\n", len(files), list, len(files), list)
 	}
+	envAt := s.ComposeFiles.Folder()
 	if !secrets.EnvFile.IsZero() {
 		n, at := secrets.EnvFile.Lines(), path.Join(envAt.String(), ".env")
 		fmt.Fprintf(log, ".env 파일 %d줄을 %s에 써요 (권한 600) / writing the .env file (%d lines) to %s\n", n, at, n, at)

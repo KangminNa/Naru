@@ -18,7 +18,7 @@ type serviceForm struct {
 	BuildPath string
 	Target    string // 빌드 타깃
 	// Compose
-	ComposeFile    string
+	ComposeFiles   string
 	ComposeProject string
 	TargetService  string // 처음 붙이는 주소가 가리킬 서비스·포트
 	TargetPort     string
@@ -48,7 +48,7 @@ func readServiceForm(r *http.Request) serviceForm {
 		Branch:         strings.TrimSpace(r.FormValue("branch")),
 		BuildPath:      strings.TrimSpace(r.FormValue("build_path")),
 		Target:         strings.TrimSpace(r.FormValue("build_target")),
-		ComposeFile:    strings.TrimSpace(r.FormValue("compose_file")),
+		ComposeFiles:   strings.TrimSpace(r.FormValue("compose_file")),
 		ComposeProject: strings.TrimSpace(r.FormValue("compose_project")),
 		TargetService:  strings.TrimSpace(r.FormValue("target_service")),
 		TargetPort:     strings.TrimSpace(r.FormValue("target_port")),
@@ -77,7 +77,7 @@ func formFrom(f model.ServiceForm) serviceForm {
 	}
 	return serviceForm{
 		Source: f.Source, Branch: f.Branch, BuildPath: f.BuildPath, Target: f.BuildTarget, Folder: f.Folder, Upstream: f.External,
-		ComposeFile: f.ComposeFile, ComposeProject: f.ComposeProject,
+		ComposeFiles: f.ComposeFiles, ComposeProject: f.ComposeProject,
 		Port: port, AutoDeploy: f.AutoDeploy, Env: f.EnvText, EnvFile: f.EnvFileText, Volumes: f.Volumes, Networks: f.Networks,
 	}
 }
@@ -114,8 +114,8 @@ func (f serviceForm) input(kind model.KindName) (model.ServiceInput, []model.Env
 	if in.BuildTarget, err = model.ParseBuildTarget(f.Target); err != nil {
 		return in, nil, err
 	}
-	if in.ComposeFile, err = model.ParseFolderPath(f.ComposeFile); err != nil {
-		return in, nil, model.InputError{Field: "compose_file", Code: "composefile"}
+	if in.ComposeFiles, err = model.ParseComposeFiles(f.ComposeFiles); err != nil {
+		return in, nil, err
 	}
 	if in.ComposeProject, err = model.ParseProjectName(f.ComposeProject); err != nil {
 		return in, nil, err

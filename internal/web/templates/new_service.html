@@ -52,7 +52,7 @@
     {{if eq $f.Kind "compose"}}
     <div class="field-row">
       <label class="field"><span>{{t "field.composefile"}}</span>
-        <input class="input mono" name="compose_file" value="{{$f.ComposeFile}}" placeholder="docker-compose.yml">
+        <textarea class="input mono" name="compose_file" rows="2" placeholder="docker-compose.yml">{{$f.ComposeFiles}}</textarea>
         <small>{{t "composefile.hint"}}</small></label>
       <label class="field"><span>{{t "field.project"}}</span>
         <input class="input mono" name="compose_project" value="{{$f.ComposeProject}}" placeholder="naru-{{if $f.Name}}{{$f.Name}}{{else}}…{{end}}">

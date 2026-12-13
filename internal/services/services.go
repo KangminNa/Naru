@@ -145,7 +145,7 @@ func (e serviceEditor) Create(ctx context.Context, in model.ServiceInput) (model
 	id, err := e.store.Create(ctx, model.NewService{
 		Name: name, Kind: in.Kind, Source: in.Source(), Branch: in.Branch.String(), BuildPath: in.BuildPath.String(), BuildTarget: in.BuildTarget.String(),
 		Folder: in.Folder.String(), External: in.External.String(), Port: in.Port, Networks: in.Networks.String(), AutoDeploy: true, TakesOver: in.TakeOver,
-		ComposeFile: in.ComposeFile.String(), ComposeProject: in.ComposeProject.String(),
+		ComposeFiles: in.ComposeFiles, ComposeProject: in.ComposeProject.String(),
 	})
 	if err != nil {
 		return 0, err
@@ -188,7 +188,7 @@ func (e serviceEditor) Update(ctx context.Context, id model.ServiceID, in model.
 	deployable, container := tools.Builder != nil, tools.Destination.Find(s).Container
 	redeploy := deployable && (in.Source() != s.Source || in.Branch.String() != s.Branch ||
 		in.BuildPath.String() != s.BuildPath || in.BuildTarget.String() != s.BuildTarget || in.Folder.String() != s.Folder || in.Token != "" ||
-		in.ComposeFile.String() != s.ComposeFile ||
+		in.ComposeFiles.String() != s.ComposeFiles.String() ||
 		in.EnvFile.Text() != old.EnvFile.Text())
 	if container && (old.Env.Text() != in.Env.Text() || old.Volumes.Text() != in.Volumes.Text() || in.Networks.String() != s.Networks) {
 		redeploy = true
@@ -201,7 +201,7 @@ func (e serviceEditor) Update(ctx context.Context, id model.ServiceID, in model.
 	if err := e.store.Update(ctx, id, model.ServiceSettings{
 		Source: in.Source(), Branch: in.Branch.String(), BuildPath: in.BuildPath.String(), BuildTarget: in.BuildTarget.String(), Folder: in.Folder.String(),
 		External: in.External.String(), Port: in.Port, Networks: in.Networks.String(), AutoDeploy: auto,
-		ComposeFile: in.ComposeFile.String(),
+		ComposeFiles: in.ComposeFiles,
 	}); err != nil {
 		return false, err
 	}
@@ -268,7 +268,7 @@ func (e serviceEditor) SetPort(ctx context.Context, id model.ServiceID, p model.
 	}
 	if err := e.store.Update(ctx, id, model.ServiceSettings{
 		Source: s.Source, Branch: s.Branch, BuildPath: s.BuildPath, BuildTarget: s.BuildTarget, Folder: s.Folder, External: s.External, Port: p,
-		Networks: s.Networks, AutoDeploy: s.AutoDeploy, ComposeFile: s.ComposeFile, // 포트만 바꾼다 — 나머지는 그대로 다시 쓴다
+		Networks: s.Networks, AutoDeploy: s.AutoDeploy, ComposeFiles: s.ComposeFiles, // 포트만 바꾼다 — 나머지는 그대로 다시 쓴다
 	}); err != nil {
 		return err
 	}

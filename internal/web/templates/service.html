@@ -222,7 +222,8 @@
     <label class="field"><span>{{t "field.image"}}</span><input class="input mono" name="source" value="{{$f.Source}}" required></label>
     {{end}}
     {{if eq (print $s.Kind) "compose"}}
-    <label class="field"><span>{{t "field.composefile"}}</span><input class="input mono" name="compose_file" value="{{$f.ComposeFile}}" placeholder="docker-compose.yml"></label>
+    <label class="field"><span>{{t "field.composefile"}}</span><textarea class="input mono" name="compose_file" rows="2" placeholder="docker-compose.yml">{{$f.ComposeFiles}}</textarea>
+      <small>{{t "composefile.hint"}}</small></label>
     <label class="field"><span>{{t "field.project"}}</span><input class="input mono" value="{{$f.ComposeProject}}" disabled>
       <small>{{t "project.fixed"}}</small></label>
     <label class="field"><span>{{t "field.envfile"}}</span><textarea class="input mono" name="env_file" rows="5">{{$f.EnvFile}}</textarea>

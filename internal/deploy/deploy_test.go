@@ -837,10 +837,12 @@ type fakeCompose struct {
 	services []string
 	builds   int
 	calls    []string // "build <폴더의 커밋>", "up", "stop", "start", "down"
+	files    []string // 마지막 빌드에 넘긴 compose 파일들
 }
 
 func (f *fakeCompose) Build(_ context.Context, p model.ComposeProject, log io.Writer) error {
 	f.builds++
+	f.files = p.Files
 	body, _ := os.ReadFile(filepath.Join(p.Dir, ".naru-commit"))
 	f.calls = append(f.calls, "build "+strings.TrimSpace(string(body)))
 	fmt.Fprintln(log, "Built")
@@ -967,7 +969,7 @@ func TestComposeEnvSitsBesideASubfolderComposeFile(t *testing.T) {
 	r := newRig(t)
 	r.compose.services = []string{"web"}
 	r.git.files = map[string]string{"moida_web/docker-compose.yml": "services: {}", "README.md": "r"}
-	id := r.create(model.NewService{Name: name("keyring"), Kind: model.KindCompose, Source: "https://github.com/me/keyring", Branch: "main", ComposeFile: "moida_web/docker-compose.yml"}, "")
+	id := r.create(model.NewService{Name: name("keyring"), Kind: model.KindCompose, Source: "https://github.com/me/keyring", Branch: "main", ComposeFiles: model.StoredComposeFiles("moida_web/docker-compose.yml")}, "")
 	ef, _ := model.ParseEnvFile("POSTGRES_PASSWORD=pw\n")
 	store.NewSecrets(r.db).Set(ctx, id, model.ServiceSecrets{EnvFile: ef})
 	dn, _ := model.ParseDomainName("keyring.example.com")
@@ -983,5 +985,36 @@ func TestComposeEnvSitsBesideASubfolderComposeFile(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".env")); !os.IsNotExist(err) {
 		t.Fatal("not at the top, where compose -f moida_web/… would not read it")
+	}
+}
+
+// compose 파일이 여럿이면 적은 순서 그대로 넘기고, .env는 첫 파일 옆에 둔다 — compose의 프로젝트 폴더가 거기다.
+func TestComposeTakesSeveralFilesInOrder(t *testing.T) {
+	r := newRig(t)
+	r.compose.services = []string{"web"}
+	r.git.files = map[string]string{"deploy/compose.yml": "services: {}", "deploy/compose.penpot.yml": "services: {}", "compose.extra.yml": "services: {}"}
+	files, err := model.ParseComposeFiles("deploy/compose.yml\n\ndeploy/compose.penpot.yml\ncompose.extra.yml\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := r.create(model.NewService{Name: name("cairn"), Kind: model.KindCompose, Source: "https://github.com/me/cairn", Branch: "main", ComposeFiles: files}, "")
+	ef, _ := model.ParseEnvFile("A=1\n")
+	store.NewSecrets(r.db).Set(ctx, id, model.ServiceSecrets{EnvFile: ef})
+	dn, _ := model.ParseDomainName("cairn.example.com")
+	store.NewDomains(r.db).Add(ctx, id, model.DomainInput{Domain: dn, HTTPS: true, Target: model.DomainTarget{Service: "web", Port: 3000}})
+
+	dep := r.deploy(id)
+	if dep.Status != model.DeploySuccess || !strings.Contains(dep.Log, "compose 파일 3개를 이 순서로 써요: deploy/compose.yml, deploy/compose.penpot.yml, compose.extra.yml") {
+		t.Fatalf("%+v\n%s", dep, dep.Log)
+	}
+	if strings.Join(r.compose.files, " ") != "deploy/compose.yml deploy/compose.penpot.yml compose.extra.yml" {
+		t.Fatalf("-f in the order written: %v", r.compose.files)
+	}
+	dir := r.projects.Dir(r.get(id).Name)
+	if _, err := os.Stat(filepath.Join(dir, "deploy", ".env")); err != nil {
+		t.Fatal("the .env sits beside the first file")
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".env")); !os.IsNotExist(err) {
+		t.Fatal("not beside the later files")
 	}
 }

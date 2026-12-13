@@ -312,6 +312,7 @@ Naru와 Caddy는 컨테이너 둘로, 앱 컨테이너와 같은 Docker 네트�
 | `ImageRef` | Docker 이미지 이름 모양 |
 | `ExternalAddress` | `호스트:포트`. `localhost`·`127.0.0.1`은 웹서버 컨테이너 기준 주소로 바뀐다 |
 | `FolderPath` | 저장소 안을 벗어나지 않는 경로 (`..` 없음) |
+| `ComposeFiles` | `docker compose -f`에 넘길 파일들 — 순서가 뜻을 가진다(뒤 파일이 앞을 덮음). 화면에서는 한 줄에 하나, 중복·`..`은 거절. 첫 파일의 폴더가 compose 프로젝트 폴더라 `.env`를 거기 쓴다. DB의 `compose_file` 칸에 줄바꿈으로 이어 저장 — 예전 한 파일 값도 그대로 읽힌다. 비면 compose 기본 이름 |
 | `BuildTarget` | Dockerfile의 단계 이름(`FROM … AS web`) — 한 Dockerfile에 앱이 여럿일 때 빌드할 것. 비면 맨 마지막 단계(Docker의 기본) |
 | `Port` | 1~65535. 0은 "모름" |
 | `Email` | 인증서 연락처 이메일 |
@@ -344,7 +345,7 @@ Naru와 Caddy는 컨테이너 둘로, 앱 컨테이너와 같은 Docker 네트�
 | `Domain` · `DomainInput` | 서비스에 붙은 주소 하나 · 붙일 주소 (둘 다 대상 `DomainTarget`을 가진다) |
 | `DomainTarget` | 주소가 가리키는 것 — Compose 서비스 이름과 포트. 비면 서비스의 앱(앱이 하나인 종류) |
 | `ProjectName` | compose 프로젝트 이름(`docker compose -p`) — 영문 소문자·숫자·`-`·`_`. 볼륨·네트워크가 이 이름에 묶인다. 비면 `naru-<서비스>`. `IsCommitHash`는 되돌리기로 받을 커밋 해시 모양을 본다 |
-| `ComposeProject` · `ComposeService` | 배포할 compose 하나(프로젝트 이름 — 기본 `naru-<서비스>`, 작업 폴더, compose 파일) · compose가 띄운 서비스 하나(컨테이너, 상태, 포트, 한 번 돌고 끝나는 것인지) |
+| `ComposeProject` · `ComposeService` | 배포할 compose 하나(프로젝트 이름 — 기본 `naru-<서비스>`, 작업 폴더, compose 파일들 — 이 순서로 `-f`) · compose가 띄운 서비스 하나(컨테이너, 상태, 포트, 한 번 돌고 끝나는 것인지) |
 | `Service.Created` · `Service.FromGit` | 서비스를 만든 때 · 소스가 저장소 주소인가(git push 웹훅을 기다린다) — 진단이 "하루가 지나도록 웹훅이 오지 않음"을 보는 데 쓴다 |
 | `LiveState` | 지금 도는 것 — 서비스 별칭, 요청을 받는 컨테이너, 서빙 중인 배포본, 포트, 직접 멈췄는지 |
 | `HookLog` | 웹훅을 마지막으로 받은 때와 결과 |
@@ -1047,7 +1048,7 @@ type ComposeRunner interface {
 // 서버와 Naru 컨테이너에서 같은 경로로 보여야 한다.
 type ProjectFolders interface {
 	Fresh(s model.ServiceName) (string, error)                                         // 코드를 받을 빈 폴더 (같은 디스크)
-	Promote(s model.ServiceName, fresh string, env []byte, envAt model.FolderPath, c model.Commit) (string, error) // 작업 폴더에 그 자리에서 맞춘다 — 저장소 파일만 바꾸고 지운다. .env(600)는 envAt 폴더(compose 파일 옆)에, 커밋 표시
+	Promote(s model.ServiceName, fresh string, env []byte, envAt model.FolderPath, c model.Commit) (string, error) // 작업 폴더에 그 자리에서 맞춘다 — 저장소 파일만 바꾸고 지운다. .env(600)는 envAt 폴더(첫 compose 파일 옆)에, 커밋 표시
 	Commit(s model.ServiceName) string                                                  // 지금 작업 폴더의 커밋 (없으면 빈 값)
 	Dir(s model.ServiceName) string                                                     // 작업 폴더 경로
 	Remove(s model.ServiceName) error                                                      // 저장소에서 온 파일만 지운다 — 컨테이너가 쓴 데이터는 남는다

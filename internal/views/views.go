@@ -115,7 +115,7 @@ func (v serviceViewer) Detail(ctx context.Context, id model.ServiceID) (model.Se
 		Form: model.ServiceForm{
 			Source: s.Source, Branch: s.Branch, BuildPath: s.BuildPath, BuildTarget: s.BuildTarget, Folder: s.Folder, External: s.External, Port: s.Port,
 			AutoDeploy: s.AutoDeploy, EnvText: sec.Env.Text(), EnvFileText: sec.EnvFile.Text(), Volumes: sec.Volumes.Text(), Networks: s.Networks, HasToken: sec.GitToken != "",
-			ComposeFile: s.ComposeFile, ComposeProject: s.Project(),
+			ComposeFiles: s.ComposeFiles.String(), ComposeProject: s.Project(),
 		},
 	}
 	if tools.Runtime != nil { // 여러 컨테이너로 도는 종류 — 프로젝트가 띄운 것을 보여 준다

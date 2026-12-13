@@ -62,7 +62,7 @@ type ServiceInput struct {
 	AutoDeploy  bool
 
 	// Compose만
-	ComposeFile    FolderPath
+	ComposeFiles   ComposeFiles
 	ComposeProject ProjectName
 	Target         DomainTarget // 처음 붙이는 주소의 대상
 
@@ -142,9 +142,9 @@ func (p ProjectName) String() string { return p.v }
 
 // ComposeProject는 배포할 compose 하나다.
 type ComposeProject struct {
-	Name string // docker compose -p
-	Dir  string // 작업 폴더 — 서버와 Naru 컨테이너에서 같은 경로
-	File string // compose 파일 (작업 폴더 기준, 비면 compose가 기본 이름을 찾는다)
+	Name  string   // docker compose -p
+	Dir   string   // 작업 폴더 — 서버와 Naru 컨테이너에서 같은 경로
+	Files []string // compose 파일들 (작업 폴더 기준, 이 순서로 -f). 비면 compose가 기본 이름을 찾는다
 }
 
 // Container는 그 서비스의 컨테이너 이름이다 — compose가 붙이는 이름 (<프로젝트>-<서비스>-1). 다시 만들어도 같다.
@@ -182,9 +182,9 @@ type Service struct {
 	Port           Port
 	Networks       string // 앱 네트워크 말고 더 붙일 네트워크 이름들 (빈칸으로 나눔)
 	AutoDeploy     bool
-	TakesOver      ServiceID // 다음 배포가 성공하면 이 서비스의 주소와 웹서버 설정을 옮겨 온다 (0이면 없음)
-	ComposeFile    string    // Compose: 작업 폴더 기준 compose 파일 (비면 기본 이름)
-	ComposeProject string    // Compose: 프로젝트 이름 (비면 naru-<이름>) — Project()로 읽는다
+	TakesOver      ServiceID    // 다음 배포가 성공하면 이 서비스의 주소와 웹서버 설정을 옮겨 온다 (0이면 없음)
+	ComposeFiles   ComposeFiles // Compose: 작업 폴더 기준 compose 파일들 (비면 기본 이름)
+	ComposeProject string       // Compose: 프로젝트 이름 (비면 naru-<이름>) — Project()로 읽는다
 	Live           LiveState
 	HookLog        HookLog
 	Domains        []Domain
@@ -266,22 +266,22 @@ type NewService struct {
 	AutoDeploy     bool
 	Alias          string
 	TakesOver      ServiceID
-	ComposeFile    string
+	ComposeFiles   ComposeFiles
 	ComposeProject string
 }
 
 // ServiceSettings는 고칠 수 있는 값이다.
 type ServiceSettings struct {
-	Source      string
-	Branch      string
-	BuildPath   string
-	BuildTarget string
-	Folder      string
-	External    string
-	Port        Port
-	Networks    string
-	AutoDeploy  bool
-	ComposeFile string // 프로젝트 이름은 바꾸지 않는다 — 바꾸면 돌던 컨테이너·볼륨과 떨어진다
+	Source       string
+	Branch       string
+	BuildPath    string
+	BuildTarget  string
+	Folder       string
+	External     string
+	Port         Port
+	Networks     string
+	AutoDeploy   bool
+	ComposeFiles ComposeFiles // 프로젝트 이름은 바꾸지 않는다 — 바꾸면 돌던 컨테이너·볼륨과 떨어진다
 }
 
 // ServiceSecrets는 배포에만 쓰는 비밀이다. 화면 계층은 이 타입을 쓰지 않는다.

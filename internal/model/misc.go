@@ -159,7 +159,7 @@ type ServiceForm struct {
 	Volumes        string
 	Networks       string
 	HasToken       bool
-	ComposeFile    string
+	ComposeFiles   string // 줄바꿈으로 이은 compose 파일들
 	ComposeProject string
 }
 

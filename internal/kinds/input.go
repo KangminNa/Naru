@@ -9,7 +9,7 @@ type RepoInput struct{}
 
 // noCompose는 Compose에만 있는 칸을 비운다.
 func noCompose(in model.ServiceInput) model.ServiceInput {
-	in.ComposeFile, in.ComposeProject, in.Target = model.FolderPath{}, model.ProjectName{}, model.DomainTarget{}
+	in.ComposeFiles, in.ComposeProject, in.Target = model.ComposeFiles{}, model.ProjectName{}, model.DomainTarget{}
 	return in
 }
 

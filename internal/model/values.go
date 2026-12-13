@@ -226,6 +226,72 @@ func ParseFolderPath(s string) (FolderPath, error) {
 
 func (p FolderPath) String() string { return p.v }
 
+// ── compose 파일들 ──────────────────────────
+
+// ComposeFiles는 docker compose -f에 넘길 파일들이다. 순서가 뜻을 가진다 — 뒤 파일이 앞을 덮는다.
+// 첫 파일의 폴더가 compose의 프로젝트 폴더다 (.env를 거기 쓰고, 상대 경로도 거기 기준).
+// 비면 compose가 맨 위 폴더에서 기본 이름(compose.yaml 등)을 찾는다.
+type ComposeFiles struct{ v []FolderPath }
+
+// ParseComposeFiles는 화면 입력을 읽는다 — 한 줄에 하나, 빈 줄은 건너뛴다.
+// ".."가 들어가거나 같은 파일이 두 번 나오면 InputError (Line은 입력의 몇 번째 줄인가).
+func ParseComposeFiles(s string) (ComposeFiles, error) {
+	var out ComposeFiles
+	seen := map[string]bool{}
+	for i, line := range strings.Split(strings.ReplaceAll(s, "\r\n", "\n"), "\n") {
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		p, err := ParseFolderPath(line)
+		if err != nil || p.v == "" {
+			return ComposeFiles{}, InputError{Field: "compose_file", Code: "composefile", Line: i + 1}
+		}
+		if seen[p.v] {
+			return ComposeFiles{}, InputError{Field: "compose_file", Code: "composefiledup", Line: i + 1}
+		}
+		seen[p.v] = true
+		out.v = append(out.v, p)
+	}
+	return out, nil
+}
+
+// StoredComposeFiles는 DB 칸(줄바꿈으로 이은 것)을 다시 읽는다 — 저장할 때 검사를 거쳤으니 다시 검사하지 않는다.
+// 예전의 파일 하나짜리 값도 그대로 읽힌다.
+func StoredComposeFiles(s string) ComposeFiles {
+	var out ComposeFiles
+	for _, line := range strings.Split(s, "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			out.v = append(out.v, FolderPath{line})
+		}
+	}
+	return out
+}
+
+// Paths는 -f에 넘길 순서 그대로다.
+func (f ComposeFiles) Paths() []string {
+	out := make([]string, len(f.v))
+	for i, p := range f.v {
+		out[i] = p.v
+	}
+	return out
+}
+
+// Folder는 첫 파일의 폴더다 — 비면 맨 위.
+func (f ComposeFiles) Folder() FolderPath {
+	if len(f.v) == 0 {
+		return FolderPath{}
+	}
+	if dir := path.Dir(f.v[0].v); dir != "." {
+		return FolderPath{dir}
+	}
+	return FolderPath{}
+}
+
+// String은 줄바꿈으로 잇는다 — DB와 화면에 그대로.
+func (f ComposeFiles) String() string { return strings.Join(f.Paths(), "\n") }
+
+func (f ComposeFiles) IsZero() bool { return len(f.v) == 0 }
+
 // ── 포트 · 이메일 · 계정 이름 ─────────────────
 
 // Port는 1~65535. 0은 "모름"이다.

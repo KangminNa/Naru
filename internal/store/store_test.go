@@ -726,13 +726,13 @@ func TestAuditKeepsWhatHappened(t *testing.T) {
 func TestDomainTargetsAndComposeFields(t *testing.T) {
 	db := open(t, t.TempDir())
 	r, domains := NewServices(db), NewDomains(db)
-	id, _ := r.Create(ctx, model.NewService{Name: name("shop"), Kind: model.KindCompose, Source: "https://github.com/me/shop", ComposeFile: "deploy/compose.yml", ComposeProject: "shop2"})
+	id, _ := r.Create(ctx, model.NewService{Name: name("shop"), Kind: model.KindCompose, Source: "https://github.com/me/shop", ComposeFiles: model.StoredComposeFiles("deploy/compose.yml\ndeploy/compose.extra.yml"), ComposeProject: "shop2"})
 	dn, _ := model.ParseDomainName("shop.example.com")
 	if err := domains.Add(ctx, id, model.DomainInput{Domain: dn, HTTPS: true, Target: model.DomainTarget{Service: "web", Port: 3000}}); err != nil {
 		t.Fatal(err)
 	}
 	s := must(r.Get(ctx, id))
-	if s.ComposeFile != "deploy/compose.yml" || s.Project() != "shop2" || s.Domains[0].Target != (model.DomainTarget{Service: "web", Port: 3000}) {
+	if s.ComposeFiles.String() != "deploy/compose.yml\ndeploy/compose.extra.yml" || s.Project() != "shop2" || s.Domains[0].Target != (model.DomainTarget{Service: "web", Port: 3000}) {
 		t.Fatalf("%+v", s)
 	}
 	if err := domains.SetTarget(ctx, id, s.Domains[0].ID, model.DomainTarget{Service: "admin", Port: 8080}); err != nil {
@@ -744,8 +744,8 @@ func TestDomainTargetsAndComposeFields(t *testing.T) {
 	if err := domains.SetTarget(ctx, id+1, s.Domains[0].ID, model.DomainTarget{}); !errors.Is(err, model.ErrNotFound) {
 		t.Fatal("only its own addresses")
 	}
-	r.Update(ctx, id, model.ServiceSettings{Source: "https://github.com/me/shop", ComposeFile: "compose.yml"})
-	if s := must(r.Get(ctx, id)); s.ComposeFile != "compose.yml" || s.ComposeProject != "shop2" {
+	r.Update(ctx, id, model.ServiceSettings{Source: "https://github.com/me/shop", ComposeFiles: model.StoredComposeFiles("compose.yml")})
+	if s := must(r.Get(ctx, id)); s.ComposeFiles.String() != "compose.yml" || s.ComposeProject != "shop2" {
 		t.Fatal("the project name never changes with the settings")
 	}
 }

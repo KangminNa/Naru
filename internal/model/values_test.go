@@ -435,3 +435,37 @@ func TestContainerScreenValues(t *testing.T) {
 		t.Fatal("upstream prefers the inside port")
 	}
 }
+
+func TestComposeFiles(t *testing.T) {
+	f, err := ParseComposeFiles(" deploy\\compose.yml \r\n\n/deploy/penpot.yml/\ncompose.extra.yml\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := f.Paths(); len(got) != 3 || got[0] != "deploy/compose.yml" || got[1] != "deploy/penpot.yml" || got[2] != "compose.extra.yml" {
+		t.Fatalf("order kept, blank lines skipped, paths cleaned: %q", got)
+	}
+	if f.Folder().String() != "deploy" || f.String() != "deploy/compose.yml\ndeploy/penpot.yml\ncompose.extra.yml" {
+		t.Fatalf("folder of the first file: %q", f.Folder())
+	}
+	if again := StoredComposeFiles(f.String()); again.String() != f.String() {
+		t.Fatal("what is stored reads back the same")
+	}
+	if old := StoredComposeFiles("moida_web/docker-compose.yml"); len(old.Paths()) != 1 || old.Folder().String() != "moida_web" {
+		t.Fatal("an older single-file value still reads")
+	}
+	if top, _ := ParseComposeFiles("docker-compose.yml"); top.Folder().String() != "" {
+		t.Fatal("a file at the top means the top folder")
+	}
+	if none, err := ParseComposeFiles("  \n"); err != nil || !none.IsZero() || none.Folder().String() != "" || len(none.Paths()) != 0 {
+		t.Fatal("empty lets compose find its default")
+	}
+	for in, want := range map[string]InputError{
+		"a.yml\n../b.yml":  {Field: "compose_file", Code: "composefile", Line: 2},
+		"a.yml\n/":         {Field: "compose_file", Code: "composefile", Line: 2},
+		"a.yml\n\n./a.yml": {Field: "compose_file", Code: "composefiledup", Line: 3},
+	} {
+		if _, err := ParseComposeFiles(in); err != want {
+			t.Errorf("%q: got %v, want %v", in, err, want)
+		}
+	}
+}

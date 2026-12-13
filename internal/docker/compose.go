@@ -65,8 +65,8 @@ func (c ComposeCLI) run(ctx context.Context, p model.ComposeProject, log io.Writ
 		os.Symlink(c.buildx, filepath.Join(dir, "cli-plugins", "docker-buildx"))
 	}
 	all := []string{"--ansi", "never", "--progress", "plain", "-p", p.Name}
-	if p.File != "" {
-		all = append(all, "-f", p.File)
+	for _, f := range p.Files {
+		all = append(all, "-f", f)
 	}
 	cmd := exec.CommandContext(ctx, c.bin, append(all, args...)...)
 	cmd.Dir = p.Dir
